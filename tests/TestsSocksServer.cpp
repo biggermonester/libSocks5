@@ -315,6 +315,33 @@ void testPendingWritesAreBounded()
             "oversized pending write should be rejected before socket I/O");
 }
 
+void testPendingResponseDrainsAfterOneFlush()
+{
+    RunningSocksServer running;
+    const int client = connectAndNegotiateNoAuth(running);
+    sendAll(client, bytes({0x05, 0x01, 0x00, 0x01, 127, 0, 0, 1, 0x00, 0x50}));
+    require(waitFor([&running] { return running.server.tunnelCount() == 1; }),
+            "CONNECT did not queue a tunnel");
+    SocksTunnelServer* tunnel = running.server.getTunnel(0);
+    require(tunnel != nullptr && tunnel->finishHandshake() == 1,
+            "tunnel handshake failed");
+    recvReply(client);
+
+    std::string response(SOCKS_MAX_FLUSH_PER_CALL + 468, 'x');
+    std::string request;
+    require(tunnel->process(response, request) == 1,
+            "initial response write failed");
+    require(tunnel->pendingWriteSize() > 0,
+            "response larger than one flush must remain pending");
+    require(waitFor([&tunnel]
+    {
+        return tunnel->flushPending() == BufferedSendStatus::Ready;
+    }), "pending response did not drain");
+    require(recvExact(client, response.size()) == response,
+            "drained response differs from the original bytes");
+    closeSocket(client);
+}
+
 void testStopInterruptsPendingHandshake()
 {
     RunningSocksServer running;
@@ -450,6 +477,8 @@ int main()
         testSlowHandshakeDoesNotBlockOtherClients();
         currentTest = "testPendingWritesAreBounded";
         testPendingWritesAreBounded();
+        currentTest = "testPendingResponseDrainsAfterOneFlush";
+        testPendingResponseDrainsAfterOneFlush();
         currentTest = "testStopInterruptsPendingHandshake";
         testStopInterruptsPendingHandshake();
         currentTest = "testOnlyAcceptsLoopbackConnections";

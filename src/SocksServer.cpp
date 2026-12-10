@@ -411,6 +411,16 @@ int SocksTunnelServer::process(std::string& dataIn, std::string& dataOut)
     return 1;
 }
 
+BufferedSendStatus SocksTunnelServer::flushPending()
+{
+    return m_pendingWrite.appendAndFlush(m_serverfd.get(), {});
+}
+
+std::size_t SocksTunnelServer::pendingWriteSize() const
+{
+    return m_pendingWrite.pendingSize();
+}
+
 
 // https://fr.manpages.org/fd_isset/2
 // https://man7.org/linux/man-pages/man2/recv.2.html

@@ -28,6 +28,8 @@ class SocksTunnelServer
         int finishHandshake();
         int failHandshake(Response response);
         int process(std::string& dataIn, std::string& dataOut);
+        BufferedSendStatus flushPending();
+        std::size_t pendingWriteSize() const;
 
         uint32_t getIpDst()
         {
